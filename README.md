@@ -1,4 +1,40 @@
-# AutoDrive-KB-RAG
+# AutoDrive Evaluation Toolbox
+
+This repository uses the `week11-embedding-retrieval` codebase as the
+development baseline for AutoDrive AnomalyBox.
+
+## AnomalyBox hard-brake v0.1
+
+The first version will provide deterministic hard-brake event analysis.  RAG
+and LLM components are kept outside the deterministic decision path and cannot
+change event, scope, data-quality, or triage results.
+
+Commit 1 establishes only the development baseline:
+
+- the existing FastAPI application starts without downloading an embedding
+  model;
+- runtime and test dependencies are separated;
+- FastAPI smoke tests cover health and OpenAPI;
+- `src.anomalybox` is importable.
+
+Hard-brake schemas, ZIP/CSV loaders, detection rules, evidence, and analysis
+API routes are intentionally deferred to later commits.
+
+### Development setup
+
+Python 3.11 is recommended.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The sentence-transformer model is loaded lazily only when an embedding-backed
+retrieval operation is first requested.  Health, documentation, and OpenAPI
+endpoints do not require a model download.
+
+## Legacy knowledge-base documentation
 
 ## 1. 项目简介
 

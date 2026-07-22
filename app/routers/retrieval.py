@@ -1,4 +1,5 @@
-from typing import Any,Dict,List
+from threading import Lock
+from typing import Any,Dict,List,Optional
 from fastapi import APIRouter,File,UploadFile
 from pydantic import BaseModel,Field
 
@@ -11,9 +12,23 @@ router = APIRouter(
     tags=["retrieval"]
 )
 
-# Global in-memory retrieval service.
-# The model is loaded once when this module is imported.
-retrieval_service = RetrievalService()
+# The retrieval model is intentionally initialized on first use.  Loading it
+# while importing this router makes unrelated endpoints such as /health and
+# /openapi.json depend on model availability and external network access.
+_retrieval_service: Optional[RetrievalService] = None
+_retrieval_service_lock = Lock()
+
+
+def get_retrieval_service() -> RetrievalService:
+    """Return the process-wide retrieval service, creating it on first use."""
+    global _retrieval_service
+
+    if _retrieval_service is None:
+        with _retrieval_service_lock:
+            if _retrieval_service is None:
+                _retrieval_service = RetrievalService()
+
+    return _retrieval_service
 
 class RetrievalIndexResponse(BaseModel):
     filename: str
@@ -85,6 +100,7 @@ async def index_document(file:UploadFile = File(...))->RetrievalIndexResponse:
     )
 
     normalized_chunks = [normalize_chunk(chunk) for chunk in chunks]
+    retrieval_service = get_retrieval_service()
     index_result = retrieval_service.index_chunks(normalized_chunks)
 
     return RetrievalIndexResponse(
@@ -104,6 +120,7 @@ def search(request:RetrievalSearchRequest)->RetrievalSearchResponse:
     """
     Search indexed chunks by semantic similarity.
     """
+    retrieval_service = get_retrieval_service()
     search_result = retrieval_service.search(
         query = request.query,
         top_k = request.top_k,
@@ -122,11 +139,16 @@ def clear_index()->Dict[str,Any]:
     Clear the in-memory retrieval index.
     Useful during local testing.
     """
-    retrieval_service.clear()
+    retrieval_service = _retrieval_service
+    if retrieval_service is not None:
+        retrieval_service.clear()
+
     return {
        "status": "success",
        "message": "Retrieval index cleared",
-       "total_indexed_chunk_count": retrieval_service.count() 
+       "total_indexed_chunk_count": (
+           retrieval_service.count() if retrieval_service is not None else 0
+       ),
     }
 
 
@@ -138,7 +160,7 @@ def retrieval_status()->Dict[str,Any]:
     return {
         "status": "ok",
         "module": "retrieval",
-        "total_indexed_chunk_count": retrieval_service.count()
+        "total_indexed_chunk_count": (
+            _retrieval_service.count() if _retrieval_service is not None else 0
+        ),
     }
-
-
